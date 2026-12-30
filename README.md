@@ -1,208 +1,92 @@
-# HiTechCloud WHMCS Module 
-A comprehensive WHMCS provisioning module for HiTechCloud that enables partners to sell virtual machines to their customers.
+<p align="center"><img src="docs/presentation/images/banner-en.png" alt="HiTechCloud cloud servers for WHMCS: WHMCS module for selling virtual machines on an OpenStack based cloud"></p>
 
-## Features
+# HiTechCloud cloud servers for WHMCS
 
-- **VM Lifecycle Management**: Create, suspend, unsuspend, and terminate VMs
-- **Customer Self-Service**: Start, stop, restart VMs and access VNC console
-- **Dynamic Resource Loading**: Fetch flavors, images, and networks directly from HiTechCloud API
-- **Configurable Options**: Auto-generate WHMCS configurable options from HiTechCloud resources
-- **Auto-Updates**: Automatic update checking and one-click installation
-- **Multi-Region Support**: Support for multiple regions/projects
+**English** · [Tiếng Việt](README.vi.md)
+
+This repository contains a WHMCS server module and an admin add-on for reselling HiTechCloud virtual machines. It signs in to OpenStack with an Application Credential, then creates and controls the VM of each service. The code in the main branch is in the middle of a rename and does not run as it is; read the known problems before you install it.
+
+**Showcase**: [features, flow, components](docs/presentation/SHOWCASE.md) · **Overview deck**: [PowerPoint](docs/presentation/hitechcloud-whmcs-en.pptx), [PDF](docs/presentation/hitechcloud-whmcs-en.pdf)
+
+<p align="center"><img src="docs/presentation/images/features-en.png" alt="What the code contains: VM lifecycle; Console access; Application Credentials; Resource loading; Configurable options; Update check"></p>
+
+## How it works
+
+<p align="center"><img src="docs/presentation/images/flow-en.png" alt="Order paid → Token requested → VM created → Fields saved"></p>
+
+> [!WARNING]
+> The module does not work as checked out from `main`. See [Known problems](#known-problems) first.
+
+## Known problems
+
+These were found by reading the code of version 3.44:
+
+1. **Function prefixes differ.** In the server module's `hitechcloud.php`, `MetaData`, `ConfigOptions`, `TestConnection`, `CreateAccount` and the resource loaders are named `hitechcloud_*`. `SuspendAccount`, `UnsuspendAccount`, `TerminateAccount`, `ChangePackage`, `ClientArea` and the admin and client buttons are named `hitechloud_*`. WHMCS only calls functions with one prefix.
+2. **Folder names do not match.** WHMCS loads `modules/servers/<name>/<name>.php`. The files here are `hitechcloud.php` and `hitechcloud_admin.php`, but the folders that hold them have other names.
+3. **Undefined constant.** `hitechcloud_admin.php` defines `hitechcloud_MODULE_VERSION` and then uses `HITECHCLOUD_MODULE_VERSION`. PHP constants are case sensitive, so the add-on stops with an error on PHP 8.
+
+Everything below describes how the module is designed to work once these are fixed.
 
 ## Requirements
 
-- WHMCS 8.0 or higher
-- PHP 7.4 or higher
-- HiTechCloud account with API access
-- Application Credentials from HiTechCloud CMP
+- WHMCS 8.0 or higher, PHP 7.4 or higher with cURL
+- An account on the cloud platform, with API access and an Application Credential
 
-## Installation
+## Server setup
 
-### Method 1: Download Release
+In WHMCS open **Setup > Products/Services > Servers** and add a server:
 
-1. Download the latest release from [GitHub Releases](https://github.com/hitechcloudvn/hitechcloud-whmcs/releases)
-2. Extract the ZIP file
-3. Upload the `modules` folder to your WHMCS root directory
-4. Go to **Setup → Addon Modules** and activate "HiTechCloud Manager"
-5. Go to **Setup → Products/Services → Servers** and add a new server
+| Field | Value |
+| --- | --- |
+| Hostname | The cloud platform's hostname, for example `cmp.example.com` |
+| Username | Application Credential ID |
+| Password | Application Credential secret |
+| Access Hash | The project path, for example `/openstack/14` |
+| Secure | On |
 
-### Method 2: Git Clone
+To create the credential, sign in to the cloud platform, open your project, go to **Identity > Application Credentials**, and create one with the roles you need. Then press **Test Connection** in WHMCS.
 
-```bash
-cd /path/to/whmcs
-# GitHub:
-git clone https://github.com/hitechcloudvn/hitechcloud-whmcs.git temp_hitechcloud
-# Or GitLab:
-# git clone https://gitlab.com/hitechcloudvn/hitechcloud-whmcs.git temp_hitechcloud
-cp -r temp_hitechcloud/modules/* modules/
-rm -rf temp_hitechcloud
-```
+## Product setup
 
-## Configuration
+On the **Module Settings** tab choose the flavor, image, network and security groups. Then add three custom fields. The names are case sensitive and all three should be admin only:
 
-### Server Setup
+| Field name | Type | Stores |
+| --- | --- | --- |
+| `VM ID` | Text box | UUID of the OpenStack server |
+| `Public IPv4` | Text box | Public IPv4 address |
+| `Public IPv6` | Text box | Public IPv6 address |
 
-1. Go to **Setup → Products/Services → Servers**
-2. Click **Add New Server**
-3. Configure:
-   - **Name**: HiTechCloud (or your preferred name)
-   - **Hostname**: Your CMP hostname (e.g., `cmp.dashboard.controlcloud.app`)
-   - **Username**: Application Credential ID
-   - **Password**: Application Credential Secret
-   - **Access Hash**: Project path (e.g., `/openstack/14`)
-   - **Type**: hitechloud
-   - **Secure**: ✓ (checked for HTTPS)
+## HiTechCloud Manager
 
-4. Click **Test Connection** to verify
+The add-on under **Addons > HiTechCloud Manager** loads images and flavors from the API, sets their prices, creates configurable option groups, and checks for updates. Updates are downloaded from GitHub releases.
 
-### Creating Application Credentials
+## API client
 
-1. Log into HiTechCloud Cloud Management Platform
-2. Navigate to your project
-3. Go to **Identity → Application Credentials**
-4. Create new credentials with appropriate roles
-5. Copy the Credential ID and Secret
+`HiTechCloudAPI` groups its methods as follows:
 
-### Product Setup
-
-1. Create a new product or edit existing
-2. Go to **Module Settings** tab
-3. Select **HiTechCloud** as the module
-4. Configure:
-   - **Flavor**: Select or enter flavor UUID
-   - **Image**: Select or enter image UUID
-   - **Network**: Select or enter network UUID
-   - **Security Groups**: Comma-separated list
-
-### Custom Fields Setup
-
-For each HiTechCloud product, you must create 3 custom fields to store VM information:
-
-1. Go to **Setup → Products/Services → Products/Services**
-2. Edit your HiTechCloud product
-3. Go to **Custom Fields** tab
-4. Create the following fields:
-
-| Field Name | Field Type | Description | Admin Only |
-|------------|------------|-------------|------------|
-| `VM ID` | Text Box | Stores the OpenStack server UUID | Yes |
-| `Public IPv4` | Text Box | Stores the VM's public IPv4 address | Yes |
-| `Public IPv6` | Text Box | Stores the VM's public IPv6 address | Yes |
-
-**Important:** The field names must match exactly as shown above (case-sensitive).
-
-### HiTechCloud Manager (Admin Module)
-
-Access via **Addons → HiTechCloud Manager**:
-
-- **Flavors Tab**: View and load flavors from API
-- **Images Tab**: View and load images from API
-- **Networks Tab**: View and load networks from API
-- **Config Options Tab**: Auto-generate WHMCS configurable options
-- **Updates Tab**: Check for and install module updates
-
-## Auto-Updates
-
-The module checks for updates from this GitHub repository. To update:
-
-1. Go to **Addons → HiTechCloud Manager**
-2. Click **Updates** tab
-3. If an update is available, click **Install Update**
-
-Updates are downloaded directly from GitHub releases.
-
-## File Structure
-
-```
-modules/
-├── addons/
-│   └── hitechloud_admin/
-│       └── hitechloud_admin.php    # Admin management module
-└── servers/
-    └── hitechloud/
-        ├── hitechloud.php          # Main provisioning module
-        ├── hooks.php            # WHMCS hooks
-        ├── lib/
-        │   ├── hitechloudAPI.php   # API client
-        │   └── hitechloudHelper.php # Helper functions
-        └── templates/
-            ├── overview.tpl     # Client area template
-            ├── no_vm.tpl        # No VM template
-            └── error.tpl        # Error template
-```
-
-## API Methods
-
-The HiTechCloudAPI class provides these methods:
-
-### Authentication
-- `authenticate()` - Authenticate with Application Credentials
-- `testConnection()` - Test API connectivity
-
-### Compute
-- `listFlavors()` - List available flavors
-- `getFlavor($id)` - Get specific flavor
-- `createServer($params)` - Create a new VM
-- `getServer($id)` - Get VM details
-- `deleteServer($id)` - Delete a VM
-- `startServer($id)` - Start a VM
-- `stopServer($id)` - Stop a VM
-- `rebootServer($id)` - Reboot a VM
-- `suspendServer($id)` - Suspend a VM
-- `resumeServer($id)` - Resume a VM
-- `resizeServer($id, $flavorId)` - Resize a VM
-- `getVncConsole($id)` - Get VNC console URL
-
-### Images
-- `listImages()` - List available images
-- `getImage($id)` - Get specific image
-
-### Networks
-- `listNetworks()` - List available networks
-- `listSecurityGroups()` - List security groups
-- `assignFloatingIP($serverId, $networkId)` - Assign floating IP
-
-### Volumes
-- `listVolumeTypes()` - List volume types
-- `getVolume($id)` - Get volume details
-- `createBootVolume($name, $imageId, $size)` - Create boot volume
-- `extendVolume($id, $newSize)` - Extend volume size
+| Area | Methods |
+| --- | --- |
+| Server | `createServer`, `getServer`, `deleteServer`, `startServer`, `stopServer`, `rebootServer`, `suspendServer`, `resumeServer`, `shelveServer`, `unshelveServer`, `rebuildServer`, `changePassword` |
+| Resize | `resizeServer`, `confirmResize`, `revertResize`, `waitForServerStatus` |
+| Console | `getConsoleUrl`, `getConsoleOutput` |
+| Network | `listNetworks`, `listExternalNetworks`, `listSecurityGroups`, `assignFloatingIP`, `releaseFloatingIP`, `listServerPorts`, `deletePort` |
+| Images, flavors | `listImages`, `getImage`, `listFlavors`, `getFlavor` |
+| Volumes | `listVolumeTypes`, `createBootVolume`, `getVolume`, `getServerVolumes`, `extendVolume`, `deleteVolume` |
 
 ## Troubleshooting
 
-### HTTP 405 Error
-- Ensure the Access Hash includes your project path (e.g., `/openstack/14`)
-- The authentication URL should be: `https://hostname/openstack/14/v3/auth/tokens`
+- **HTTP 405.** The Access Hash is missing the project path. The sign-in URL should look like `https://cmp.example.com/openstack/14/v3/auth/tokens`.
+- **Authentication failed.** Check the credential ID, the secret, its roles and the project path.
+- **Resources do not load.** Test the server connection first, then read the WHMCS module log.
 
-### Authentication Failed
-- Verify Application Credential ID and Secret
-- Check that credentials have appropriate permissions
-- Ensure the project path is correct
+## More documents
 
-### Resources Not Loading
-- Verify server connection in **Setup → Servers**
-- Check that the API endpoints are accessible
-- Review WHMCS module debug logs
+[Documentation.md](Documentation.md) is a detailed code review. [docs/bugs](docs/bugs/client-area-actions-not-working.md) describes a fixed client area bug.
 
-## Contributing
+## Contributing and licence
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+Create a branch, make the change, and open a pull request. The project is MIT licensed, see [LICENSE](LICENSE). Report problems in [GitHub issues](https://github.com/hitechcloudvn/hitechcloud-whmcs/issues).
 
-## License
+## Project documents
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Support
-
-- **GitHub Issues**: [GitHub Issues](https://github.com/hitechcloudvn/hitechcloud-whmcs/issues)
-- **GitLab Issues**: [GitLab Issues](https://gitlab.com/hitechcloudvn/hitechcloud-whmcs/-/issues)
-- **Documentation**: [Wiki](https://github.com/hitechcloudvn/hitechcloud-whmcs/wiki)
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md) for version history.
+[License](LICENSE) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Support](SUPPORT.md) · [Changelog](CHANGELOG.md)
